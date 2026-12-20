@@ -1,0 +1,94 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #53657A
+skinparam rectangleBackgroundColor #EDF3F9
+skinparam rectangleBorderColor #375777
+skinparam packageBackgroundColor #FAFCFF
+skinparam roundcorner 12
+
+title ERD / пользовательский сценарий
+hide circle
+skinparam linetype ortho
+entity app_user {
+ * user_id : UUID <<PK>>
+ --
+ role : VARCHAR(16)
+}
+entity course {
+ * course_id : UUID <<PK>>
+ --
+ title : TEXT
+ cohort : VARCHAR(32)
+}
+entity enrollment {
+ * user_id : UUID <<PK, FK>>
+ * course_id : UUID <<PK, FK>>
+ --
+ status : VARCHAR(16)
+ checked_at : TIMESTAMPTZ
+}
+entity material {
+ * material_id : UUID <<PK>>
+ --
+ course_id : UUID <<FK>>
+ applied_revision : BIGINT
+ status : VARCHAR(16)
+}
+entity material_version {
+ * material_id : UUID <<PK, FK>>
+ * revision : BIGINT <<PK>>
+ --
+ content : TEXT
+ publication_status : VARCHAR(16)
+ received_at : TIMESTAMPTZ
+ source_url : TEXT
+}
+entity dialog {
+ * dialog_id : UUID <<PK>>
+ --
+ user_id : UUID <<FK>>
+ course_id : UUID <<FK>>
+ created_at : TIMESTAMPTZ
+}
+entity exchange {
+ * exchange_id : UUID <<PK>>
+ --
+ dialog_id : UUID <<FK>>
+ client_request_id : UUID
+ question : TEXT
+ answer : TEXT nullable
+ outcome : VARCHAR(16)
+ reason_code : VARCHAR(32) nullable
+ checked_at : TIMESTAMPTZ nullable
+ created_at : TIMESTAMPTZ
+}
+entity answer_source {
+ * exchange_id : UUID <<PK, FK>>
+ * material_id : UUID <<PK, FK>>
+ * revision : BIGINT <<PK, FK>>
+}
+entity feedback {
+ * feedback_id : UUID <<PK>>
+ --
+ exchange_id : UUID <<FK>>
+ author_id : UUID <<FK>>
+ category : VARCHAR(32)
+ comment : TEXT
+ status : VARCHAR(16)
+}
+app_user ||--o{ enrollment
+course ||--o{ enrollment
+course ||--o{ material
+material ||--o{ material_version
+app_user ||--o{ dialog
+course ||--o{ dialog
+dialog ||--o{ exchange
+exchange ||--o{ answer_source
+material_version ||--o{ answer_source
+exchange ||--o{ feedback
+app_user ||--o{ feedback
+@enduml

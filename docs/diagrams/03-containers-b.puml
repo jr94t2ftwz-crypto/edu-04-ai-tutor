@@ -1,0 +1,33 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #53657A
+skinparam rectangleBackgroundColor #EDF3F9
+skinparam rectangleBorderColor #375777
+skinparam packageBackgroundColor #FAFCFF
+skinparam roundcorner 12
+
+title C2-B. Альтернатива: чтение LMS по запросу
+left to right direction
+actor "Пользователь" as U
+rectangle "LMS\nВнешний источник" as L
+rectangle "Сервис ответа\nВнешняя зависимость" as M
+package "AI-тьютор / граница системы" {
+ rectangle "Web UI\n[браузер]" as UI
+ rectangle "API\n[серверное приложение]\nПрава, чтение материалов, ответы" as API
+ database "Хранилище\n[реляционная БД]\nДиалоги, источники, ID-маппинг" as DB
+}
+U --> UI : manual
+UI --> API : sync HTTPS / JSON
+API --> L : sync HTTPS\nправа + поиск + полные материалы
+API --> M : sync HTTPS\nвопрос + фрагменты
+API --> DB : sync SQL\nдиалог и снимки использованных версий
+note bottom of API
+Без фонового обмена и inbox.
+При недоступности LMS ответ блокируется.
+Каждый вопрос зависит от чтения полного материала.
+end note
+@enduml
