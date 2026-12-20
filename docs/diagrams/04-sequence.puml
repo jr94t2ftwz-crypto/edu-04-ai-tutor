@@ -1,0 +1,56 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #53657A
+skinparam rectangleBackgroundColor #EDF3F9
+skinparam rectangleBorderColor #375777
+skinparam packageBackgroundColor #FAFCFF
+skinparam roundcorner 12
+
+title To-be: объяснение темы по подтверждённой версии
+hide footbox
+autonumber
+actor "Студент" as S
+participant "Web UI" as UI
+participant "API" as A
+participant "LMS" as L
+database "БД" as DB
+participant "Сервис ответа" as M
+note over UI,A : Предусловие: диалог создан POST /dialogs; владелец проверяется API
+S -> UI : Выбрать курс и спросить «Что такое идемпотентность?»
+UI -> A : sync POST /questions\n{dialog_id, course_id, text, client_request_id}, сессия
+A -> L : sync: проверить сессию, доступ к курсу\nи получить допустимые material_id + revision
+L --> A : subject_id, course_ref, ACL, manifest
+A -> DB : sync: точный ID-маппинг, диалог,\npublished-версии, совпадающие с manifest
+DB --> A : student_id, source_ids, revisions, fragments
+alt доступ / источник не подтверждён или версия расходится
+ A -> DB : sync: outcome=blocked + reason_code\nбез сохранения запрещённого содержимого
+ A --> UI : 403 ACCESS_DENIED или 503 SOURCE_UNVERIFIED
+ UI --> S : Понятный отказ; предложить повторить позже
+else доступ подтверждён, версии совпадают
+ A -> A : Проверить границы помощи\nи историю текущего диалога
+ A -> M : sync: question, разрешённые fragments,\nsource_ids, политика подсказок (без student_id)
+ M --> A : explanation, used_source_ids
+ A -> A : Проверить источники и ограничения ответа
+ A -> L : sync: повторная проверка ACL + revisions\nтолько использованных источников
+ L --> A : подтверждение либо изменение / ошибка
+ alt источник изменился / отозван или генерация неуспешна
+  A -> DB : sync: outcome=blocked/failed, reason_code
+  A --> UI : 503 SOURCE_CHANGED / GENERATION_FAILED
+  UI --> S : Ответ не показан; можно повторить вопрос
+ else подтверждение успешно
+  A -> DB : sync transaction: ответ + answer_source\n{material_id, revision}, outcome=answered
+  DB --> A : commit, answer_id
+  A --> UI : 200 {answer_id, explanation, citations, checked_at}
+  UI --> S : Объяснение + версия и ссылка на источник
+ end
+end
+note over A,L
+Актуальность гарантируется на момент последней проверки.
+После неё источник может измениться: это ограничение
+распределённой системы, а не обещание нулевой задержки.
+end note
+@enduml

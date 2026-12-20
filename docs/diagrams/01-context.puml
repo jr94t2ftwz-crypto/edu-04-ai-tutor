@@ -1,0 +1,32 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #53657A
+skinparam rectangleBackgroundColor #EDF3F9
+skinparam rectangleBorderColor #375777
+skinparam packageBackgroundColor #FAFCFF
+skinparam roundcorner 12
+
+title C1. EDU-04 / граница системы
+left to right direction
+actor "Студент" as S
+actor "Преподаватель" as T
+actor "Поддержка" as O
+rectangle "AI-тьютор одного курса\n[проектируемая система]\nОбъяснения по опубликованным материалам" as A
+rectangle "LMS\n[внешняя система]\nПользователи, курсы, права, материалы" as L
+rectangle "Сервис формирования ответа\n[внешняя система]\nОбъясняет переданные фрагменты" as M
+S --> A : sync HTTPS\nвопрос / ответ, источник
+T --> A : sync HTTPS\nжалоба на ответ
+O --> A : manual через UI\nразбор сбоя / сопоставлений
+A --> L : sync HTTPS\nправа, версии, сверка batch
+L --> A : async HTTPS\nсобытия материалов, возможны дубли
+A --> M : sync HTTPS\nвопрос + разрешённые фрагменты
+note bottom of A
+За границей: система оценок, чат курса,
+уведомления, общевузовской единый ID.
+Локальные ID не заменяют ID внешних систем.
+end note
+@enduml

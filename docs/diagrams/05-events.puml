@@ -1,0 +1,48 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #53657A
+skinparam rectangleBackgroundColor #EDF3F9
+skinparam rectangleBorderColor #375777
+skinparam packageBackgroundColor #FAFCFF
+skinparam roundcorner 12
+
+title Интеграции: дубли, порядок версий и восстановление
+hide footbox
+autonumber
+participant "LMS" as L
+participant "API / inbox" as A
+database "БД" as DB
+participant "Worker" as W
+L -> A : async HTTPS: {event_id, object_id,\nrevision, type, full_payload}
+A -> A : Проверить отправителя, схему, размер
+A -> DB : sync INSERT inbox\nUNIQUE(source_system, event_id)
+DB --> A : persisted / duplicate
+A --> L : 202 только после commit\nповтор того же ID: 200 duplicate
+W -> DB : Получить pending-событие\nи блокировку объекта в транзакции
+DB --> W : mapping + applied_revision
+alt нет подтверждённого ID-маппинга
+ W -> DB : quarantine; без назначения другому курсу
+else revision = applied_revision и payload отличается
+ W -> DB : quarantine: REVISION_CONFLICT\nбез изменения текущего состояния
+else revision <= applied_revision
+ W -> DB : duplicate/stale; состояние не изменять
+else revision > applied_revision
+ W -> DB : атомарно: version/tombstone +\napplied_revision + event=applied
+end
+loop каждые 5 минут / после восстановления
+ W -> L : batch через sync HTTPS\nmanifest курса, including tombstones
+ L --> W : object_id, revision, publication_status
+ W -> L : sync: получить полные состояния расхождений
+ L --> W : snapshots + revisions
+ W -> DB : применить той же проверкой revision\nи обновить last_reconciled_at
+end
+note over W,DB
+Удаление хранится как tombstone: старое событие
+не может воскресить снятый с публикации материал.
+Сбой транзакции откатывает и версию, и отметку applied.
+end note
+@enduml

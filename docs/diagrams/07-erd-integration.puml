@@ -1,0 +1,71 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #53657A
+skinparam rectangleBackgroundColor #EDF3F9
+skinparam rectangleBorderColor #375777
+skinparam packageBackgroundColor #FAFCFF
+skinparam roundcorner 12
+
+title ERD / граница внешних идентификаторов и событий
+hide circle
+entity external_ref {
+ * source_system : VARCHAR(32) <<PK>>
+ * entity_type : VARCHAR(16) <<PK>>
+ * external_id : VARCHAR(128) <<PK>>
+ --
+ user_id : UUID nullable <<FK>>
+ course_id : UUID nullable <<FK>>
+ material_id : UUID nullable <<FK>>
+ confirmed_at : TIMESTAMPTZ nullable
+}
+entity integration_event {
+ * source_system : VARCHAR(32) <<PK>>
+ * event_id : VARCHAR(128) <<PK>>
+ --
+ entity_type : VARCHAR(16)
+ external_id : VARCHAR(128)
+ source_revision : BIGINT
+ event_type : VARCHAR(16)
+ payload : JSONB
+ status : VARCHAR(16)
+ attempts : INTEGER
+ next_attempt_at : TIMESTAMPTZ nullable
+ received_at : TIMESTAMPTZ
+ processed_at : TIMESTAMPTZ nullable
+ reason_code : VARCHAR(32) nullable
+}
+entity sync_state {
+ * course_id : UUID <<PK, FK>>
+ * source_system : VARCHAR(32) <<PK>>
+ --
+ last_reconciled_at : TIMESTAMPTZ nullable
+ last_error : VARCHAR(32) nullable
+}
+entity app_user {
+ * user_id : UUID <<PK>>
+}
+entity course {
+ * course_id : UUID <<PK>>
+}
+entity material {
+ * material_id : UUID <<PK>>
+}
+app_user |o--o{ external_ref
+course |o--o{ external_ref
+material |o--o{ external_ref
+course ||--o{ sync_state
+note bottom of external_ref
+CHECK: ровно один FK заполнен;
+entity_type соответствует этому FK.
+Сопоставление по имени или email запрещено.
+end note
+note bottom of integration_event
+Внешняя тройка - логическая ссылка, без FK:
+неизвестный объект должен попадать в quarantine.
+Дедупликация по составному PK события.
+end note
+@enduml

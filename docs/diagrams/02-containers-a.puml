@@ -1,0 +1,32 @@
+@startuml
+!pragma layout smetana
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #53657A
+skinparam rectangleBackgroundColor #EDF3F9
+skinparam rectangleBorderColor #375777
+skinparam packageBackgroundColor #FAFCFF
+skinparam roundcorner 12
+
+title C2-A. Выбран: приложение + отдельный worker
+left to right direction
+actor "Студент / преподаватель / поддержка" as U
+rectangle "LMS\nВнешний источник" as L
+rectangle "Сервис ответа\nВнешняя зависимость" as M
+package "AI-тьютор / граница системы" {
+ rectangle "Web UI\n[браузер]\nЧат, источники, жалобы" as UI
+ rectangle "API\n[серверное приложение]\nДоступ, поиск, ответы, приём событий" as API
+ rectangle "Worker\n[фоновый процесс]\nПрименение событий и сверка" as W
+ database "Хранилище\n[реляционная БД]\nВерсии, inbox, диалоги, ID-маппинг" as DB
+}
+U --> UI : manual\nдействия человека
+UI --> API : sync HTTPS / JSON\nвопрос, результат, жалоба
+API --> DB : sync SQL\nправа локальных объектов, диалог, inbox
+API --> L : sync HTTPS\nсессия, ACL, текущие версии
+API --> M : sync HTTPS\nвопрос, фрагменты / ответ
+L --> API : async HTTPS / JSON\nполное событие материала
+W --> DB : async обработка inbox\nчерез sync SQL-транзакции
+W --> L : batch HTTPS\nсверка каждые 5 минут
+@enduml
