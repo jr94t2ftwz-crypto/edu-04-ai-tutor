@@ -10,39 +10,38 @@ skinparam rectangleBorderColor #375777
 skinparam packageBackgroundColor #FAFCFF
 skinparam roundcorner 12
 
-title Интеграции: дубли, порядок версий и восстановление
+title Как тьютор обрабатывает обновления лекции
 hide footbox
 autonumber
 participant "LMS" as L
-participant "API / inbox" as A
-database "БД" as DB
-participant "Worker" as W
-L -> A : async HTTPS: {event_id, object_id,\nrevision, type, full_payload}
-A -> A : Проверить отправителя, схему, размер
-A -> DB : sync INSERT inbox\nUNIQUE(source_system, event_id)
-DB --> A : persisted / duplicate
-A --> L : 202 только после commit\nповтор того же ID: 200 duplicate
-W -> DB : Получить pending-событие\nи блокировку объекта в транзакции
-DB --> W : mapping + applied_revision
-alt нет подтверждённого ID-маппинга
- W -> DB : quarantine; без назначения другому курсу
-else revision = applied_revision и payload отличается
- W -> DB : quarantine: REVISION_CONFLICT\nбез изменения текущего состояния
-else revision <= applied_revision
- W -> DB : duplicate/stale; состояние не изменять
-else revision > applied_revision
- W -> DB : атомарно: version/tombstone +\napplied_revision + event=applied
+participant "API" as A
+database "База данных" as DB
+participant "Обработчик" as W
+L -> A : POST /integration/events (HTTPS, асинхронно)\nevent_id, entity_type, external_id, revision, event_type, payload
+A -> A : Проверить отправителя и формат события
+A -> DB : SQL: сохранить событие один раз\nКлюч: source_system и event_id
+DB --> A : Запись подтверждена или событие уже было
+A --> L : 202 после сохранения, 200 для дубля
+W -> DB : SQL: взять событие из очереди, заблокировать запись материала
+DB --> W : Соответствие ID и текущая версия
+alt Соответствие ID не подтверждено
+ W -> DB : Отложить до проверки поддержкой
+else Номер версии совпадает, данные различаются
+ W -> DB : Отметить конфликт, сохранить прежние данные
+else Событие старое или версия уже применена
+ W -> DB : Отметить повтор или опоздание без изменения лекции
+else Версия новее
+ W -> DB : Одной транзакцией сохранить версию, статус публикации\nи отметку об обработке события
 end
-loop каждые 5 минут / после восстановления
- W -> L : batch через sync HTTPS\nmanifest курса, including tombstones
- L --> W : object_id, revision, publication_status
- W -> L : sync: получить полные состояния расхождений
- L --> W : snapshots + revisions
- W -> DB : применить той же проверкой revision\nи обновить last_reconciled_at
+loop Сверка каждые 5 минут и после восстановления связи
+ W -> L : Запросить список материалов (пакетная сверка по HTTPS)
+ L --> W : external_id, revision, статус публикации
+ W -> L : Загрузить материалы, версии которых расходятся
+ L --> W : Содержимое и версии
+ W -> DB : SQL: проверить версии по тем же правилам,\nзаписать результат сверки
 end
 note over W,DB
-Удаление хранится как tombstone: старое событие
-не может воскресить снятый с публикации материал.
-Сбой транзакции откатывает и версию, и отметку applied.
+Снятие с публикации тоже имеет номер версии.
+Запоздавшее событие не вернет лекцию в курс.
 end note
 @enduml

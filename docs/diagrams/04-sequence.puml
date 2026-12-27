@@ -10,47 +10,41 @@ skinparam rectangleBorderColor #375777
 skinparam packageBackgroundColor #FAFCFF
 skinparam roundcorner 12
 
-title To-be: объяснение темы по подтверждённой версии
+title Как студент получает ответ по актуальной версии лекции
 hide footbox
 autonumber
 actor "Студент" as S
-participant "Web UI" as UI
+participant "Чат" as UI
 participant "API" as A
 participant "LMS" as L
-database "БД" as DB
-participant "Сервис ответа" as M
-note over UI,A : Предусловие: диалог создан POST /dialogs; владелец проверяется API
-S -> UI : Выбрать курс и спросить «Что такое идемпотентность?»
-UI -> A : sync POST /questions\n{dialog_id, course_id, text, client_request_id}, сессия
-A -> L : sync: проверить сессию, доступ к курсу\nи получить допустимые material_id + revision
-L --> A : subject_id, course_ref, ACL, manifest
-A -> DB : sync: точный ID-маппинг, диалог,\npublished-версии, совпадающие с manifest
-DB --> A : student_id, source_ids, revisions, fragments
-alt доступ / источник не подтверждён или версия расходится
- A -> DB : sync: outcome=blocked + reason_code\nбез сохранения запрещённого содержимого
- A --> UI : 403 ACCESS_DENIED или 503 SOURCE_UNVERIFIED
- UI --> S : Понятный отказ; предложить повторить позже
-else доступ подтверждён, версии совпадают
- A -> A : Проверить границы помощи\nи историю текущего диалога
- A -> M : sync: question, разрешённые fragments,\nsource_ids, политика подсказок (без student_id)
- M --> A : explanation, used_source_ids
- A -> A : Проверить источники и ограничения ответа
- A -> L : sync: повторная проверка ACL + revisions\nтолько использованных источников
- L --> A : подтверждение либо изменение / ошибка
- alt источник изменился / отозван или генерация неуспешна
-  A -> DB : sync: outcome=blocked/failed, reason_code
-  A --> UI : 503 SOURCE_CHANGED / GENERATION_FAILED
-  UI --> S : Ответ не показан; можно повторить вопрос
- else подтверждение успешно
-  A -> DB : sync transaction: ответ + answer_source\n{material_id, revision}, outcome=answered
-  DB --> A : commit, answer_id
-  A --> UI : 200 {answer_id, explanation, citations, checked_at}
-  UI --> S : Объяснение + версия и ссылка на источник
+database "База данных" as DB
+participant "Генератор" as M
+note over UI,A : Диалог уже создан. API проверяет, кому он принадлежит.
+S -> UI : Выбрать курс и спросить\n«Что такое идемпотентность?»
+UI -> A : POST /questions (HTTPS, синхронно)\ndialog_id, course_id, text, client_request_id
+A -> L : Проверить доступ и версии (HTTPS, синхронно)
+L --> A : Права на курс, материалы и версии
+A -> DB : SQL: найти доступные материалы по ID и версии
+DB --> A : Фрагменты лекции, material_id, revision
+alt Доступ запрещен или версия не подтверждена
+ A -> DB : SQL: сохранить причину отказа
+ A --> UI : 403 при запрете доступа\n503 SOURCE_UNVERIFIED при сбое проверки версии
+ UI --> S : Показать причину отказа
+else Доступ есть, версии совпадают
+ A -> A : Проверить, допустима ли помощь
+ A -> M : Вопрос и разрешенные фрагменты (HTTPS, синхронно)
+ M --> A : Текст и источники либо ошибка
+ A -> L : Повторно проверить права и версии перед показом
+ L --> A : Права и текущие версии материалов
+ alt Ответ нельзя показать
+  A -> DB : SQL: сохранить причину ошибки
+  A --> UI : 403 при отзыве доступа\n503 SOURCE_CHANGED при смене версии\n503 GENERATION_FAILED при сбое генератора
+  UI --> S : Показать причину без текста черновика
+ else Ответ готов, доступ и версия подтверждены
+  A -> DB : SQL: сохранить exchange и answer_source\nв одной транзакции
+  DB --> A : Запись подтверждена, exchange_id
+  A --> UI : 200 {exchange_id, answer, sources, checked_at}
+  UI --> S : Объяснение, ссылка на лекцию,\nее версия и время проверки
  end
 end
-note over A,L
-Актуальность гарантируется на момент последней проверки.
-После неё источник может измениться: это ограничение
-распределённой системы, а не обещание нулевой задержки.
-end note
 @enduml
